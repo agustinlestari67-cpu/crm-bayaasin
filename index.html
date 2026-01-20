@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CRM Enterprise - Cloud Edition (Free)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, collection, query, onSnapshot, addDoc, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // === KONFIGURASI FIREBASE ANDA ===
+        const firebaseConfig = {
+            apiKey: "AIzaSyBBF0EuvfRwX1vnV90lDNWqRrkrOm-XWaA",
+            authDomain: "crmbayaasin.firebaseapp.com",
+            projectId: "crmbayaasin",
+            storageBucket: "crmbayaasin.firebasestorage.app",
+            messagingSenderId: "8835155542",
+            appId: "1:8835155542:web:2e272ca81e448ba1115df7",
+            measurementId: "G-GKBT8XBQNR"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        let customers = [];
+        let currentUser = null;
+
+        // --- AUTH CHECK ---
+        onAuthStateChanged(auth, (user) => {
+            currentUser = user;
+            const loginPage = document.getElementById('loginPage');
+            const mainApp = document.getElementById('mainApp');
+            
+            if (user) {
+                if(loginPage) loginPage.classList.add('hidden');
+                if(mainApp) mainApp.classList.remove('hidden');
+                const userDisp = document.getElementById('userDisplay');
+                if(userDisp) userDisp.innerText = user.email;
+                listenToData();
+            } else {
+                if(loginPage) loginPage.classList.remove('hidden');
+                if(mainApp) mainApp.classList.add('hidden');
+            }
+        });
+
+        // --- DATA SYNC ---
+        function listenToData() {
+            const q = query(collection(db, 'customers'));
+            onSnapshot(q, (snapshot) => {
+                customers = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                renderTable();
+            }, (error) => {
+                console.error("Firestore error:", error);
+            });
+        }
+
+        // --- HANDLERS ---
+        window.handleLogin = async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('loginEmail').value;
+            const pass = document.getElementById('loginPass').value;
+            try {
+                await signInWithEmailAndPassword(auth, email, pass);
+            } catch (err) {
+                alert("Login Gagal: Pastikan Email & Password sudah didaftarkan di Firebase Console.");
+            }
+        };
+
+        window.handleLogout = () => signOut(auth);
+
+        window.processData = async (data) => {
+            for (const row of data) {
+                const name = row['Nama'] || row['nama'] || row['Nama Konsumen'] || "Customer";
+                const phone = row['WA'] || row['phone'] || row['Telepon'] || "";
+                
+                if(phone) {
+                    let cleanPhone = phone.toString().replace(/[^0-9]/g, '');
+                    if (cleanPhone.startsWith('0')) cleanPhone = '62' + cleanPhone.slice(1);
+                    
+                    await addDoc(collection(db, 'customers'), {
+                        name, 
+                        phone: cleanPhone, 
+                        lastPurchase: new Date().toISOString(),
+                        status: 'Regular'
+                    });
+                }
+            }
+            alert("Impor Selesai!");
+        };
+
+        window.renderTable = () => {
+            const tbody = document.getElementById('crmTableBody');
+            if(!tbody) return;
+            tbody.innerHTML = customers.map(c => `
+                <tr class="border-b hover:bg-slate-50">
+                    <td class="p-4 font-bold text-slate-800">${c.name}</td>
+                    <td class="p-4 text-indigo-600 font-medium">${c.phone}</td>
+                    <td class="p-4"><span class="bg-blue-100 text-blue-700 px-2 py-1 rounded text-[10px] font-bold uppercase">${c.status}</span></td>
+                    <td class="p-4 text-right">
+                        <button onclick="window.open('https://wa.me/${c.phone}')" class="bg-green-500 text-white px-4 py-2 rounded-xl text-xs font-black shadow-sm">CHAT</button>
+                    </td>
+                </tr>
+            `).join('');
+        };
+
+        window.handleFileUpload = (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            Papa.parse(file, { header: true, skipEmptyLines: true, complete: r => window.processData(r.data) });
+        };
+
+        window.addEventListener('load', () => {
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        });
+    </script>
+    <style>
+        /* Mencegah konflik dengan CSS tema WordPress */
+        #crm-app-wrapper { all: revert; font-family: sans-serif; }
+        #loginPage { z-index: 999999 !important; }
+    </style>
+</head>
+<body class="bg-slate-50">
+    <div id="crm-app-wrapper">
+        <!-- Login Page -->
+        <div id="loginPage" class="fixed inset-0 bg-indigo-600 flex items-center justify-center p-6 z-50 hidden">
+            <div class="bg-white p-10 rounded-[2.5rem] shadow-2xl w-full max-w-sm">
+                <h2 class="text-2xl font-black mb-2 text-center text-slate-800">CRM LOGIN</h2>
+                <p class="text-slate-400 text-center text-sm mb-8 font-medium">Masuk ke Database Cloud</p>
+                <form onsubmit="handleLogin(event)" class="space-y-4">
+                    <input type="email" id="loginEmail" placeholder="Email Admin" class="w-full p-4 bg-slate-50 border rounded-2xl outline-none" required>
+                    <input type="password" id="loginPass" placeholder="Password" class="w-full p-4 bg-slate-50 border rounded-2xl outline-none" required>
+                    <button type="submit" class="w-full bg-indigo-600 text-white py-4 rounded-2xl font-black shadow-lg shadow-indigo-100 transition-all">MASUK</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Main App -->
+        <div id="mainApp" class="hidden min-h-screen bg-slate-50">
+            <nav class="bg-white border-b p-4 flex justify-between items-center sticky top-0 z-40 shadow-sm">
+                <h1 class="font-black text-xl text-indigo-600 tracking-tight">CRM <span class="text-slate-800">CLOUD</span></h1>
+                <div class="flex items-center gap-4">
+                    <div class="text-right hidden sm:block">
+                        <p class="text-[9px] font-black text-slate-400 uppercase leading-none">Logged in as:</p>
+                        <p id="userDisplay" class="text-xs font-bold text-slate-700"></p>
+                    </div>
+                    <button onclick="handleLogout()" class="text-red-500 p-2 hover:bg-red-50 rounded-xl transition">
+                        <i data-lucide="log-out"></i>
+                    </button>
+                    <button onclick="document.getElementById('csvInput').click()" class="bg-indigo-600 text-white px-5 py-2.5 rounded-2xl text-xs font-bold shadow-md hover:bg-indigo-700 transition-all">
+                        IMPOR CSV
+                    </button>
+                    <input type="file" id="csvInput" class="hidden" onchange="handleFileUpload(event)">
+                </div>
+            </nav>
+            <main class="p-6 max-w-5xl mx-auto">
+                <div class="bg-white rounded-[2rem] shadow-sm border border-slate-200 overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left">
+                            <thead class="bg-slate-50 text-[10px] font-black uppercase text-slate-400 border-b">
+                                <tr>
+                                    <th class="p-6">Nama Konsumen</th>
+                                    <th class="p-6">Nomor WhatsApp</th>
+                                    <th class="p-6">Loyalitas</th>
+                                    <th class="p-6 text-right">Tindakan</th>
+                                </tr>
+                            </thead>
+                            <tbody id="crmTableBody" class="divide-y divide-slate-50"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+</body>
+</html>
